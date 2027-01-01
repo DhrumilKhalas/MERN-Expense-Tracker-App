@@ -16,7 +16,7 @@ const TransactionController = {
       return res
         .status(500)
         .send(
-          "Error occured while adding a new Transaction! Please try again later."
+          "Error occurred while adding a new Transaction! Please try again later."
         );
     }
   },
@@ -28,10 +28,19 @@ const TransactionController = {
       }).sort({
         createdAt: -1,
       });
-      //
-      const demo = await Transaction.aggregate([
+
+      // Monthly totals for the current year only, so the same month of
+      // different years (for example January 2025 and January 2026) isn't merged
+      const currentYear = new Date().getFullYear();
+      const monthlyExpense = await Transaction.aggregate([
         {
-          $match: { user_id: req.user._id },
+          $match: {
+            user_id: req.user._id,
+            date: {
+              $gte: new Date(`${currentYear}-01-01T00:00:00.000Z`),
+              $lt: new Date(`${currentYear + 1}-01-01T00:00:00.000Z`),
+            },
+          },
         },
         {
           $group: {
@@ -48,10 +57,10 @@ const TransactionController = {
         },
         { $sort: { _id: 1 } },
       ]);
-      //
+
       return res.status(200).json({
         data: transactionData,
-        monthlyExpense: demo,
+        monthlyExpense: monthlyExpense,
       });
     } catch (err) {
       return res.status(500).json({
@@ -63,7 +72,16 @@ const TransactionController = {
 
   deleteSingleTransaction: async (req, res) => {
     try {
-      await Transaction.findByIdAndDelete({ _id: req.params.id });
+      // Only delete the transaction if it belongs to the logged-in user
+      const deleted = await Transaction.findOneAndDelete({
+        _id: req.params.id,
+        user_id: req.user._id,
+      });
+
+      if (!deleted) {
+        return res.status(404).json({ message: "Transaction not found!" });
+      }
+
       return res.status(200).json({
         message: "Single Transaction Deleted Successfully!",
       });
@@ -77,7 +95,20 @@ const TransactionController = {
 
   updateSingleTransaction: async (req, res) => {
     try {
-      await Transaction.findByIdAndUpdate(req.params.id, { $set: req.body });
+      // Only allow editing these fields, so user_id can't be changed
+      const { amount, description, date } = req.body;
+
+      // Only update the transaction if it belongs to the logged-in user
+      const updated = await Transaction.findOneAndUpdate(
+        { _id: req.params.id, user_id: req.user._id },
+        { $set: { amount, description, date } },
+        { new: true, runValidators: true }
+      );
+
+      if (!updated) {
+        return res.status(404).json({ message: "Transaction not found!" });
+      }
+
       return res.status(200).send("Single Transaction Updated Successfully!");
     } catch (err) {
       return res.status(500).json({
