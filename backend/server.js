@@ -1,7 +1,7 @@
 import express from "express";
 import dotenv from "dotenv";
 dotenv.config();
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 5000;
 import cors from "cors";
 import transactionRouter from "./routes/TransactionRoute.js";
 import authRouter from "./routes/AuthRoute.js";
